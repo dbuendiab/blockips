@@ -34,8 +34,10 @@ grep -E "Found|Ban" /var/log/fail2ban.log | tail     # actividad reciente
 ```
 
 Para reactivar blockips habría que usar una ruta absoluta en `watcher.py` (`RUTA_WATCHER`),
-tolerar un `watch.info` vacío y descomentar las dos líneas del `crontab -e` de root. El resto
-de este documento describe el funcionamiento original.
+tolerar un `watch.info` vacío y descomentar las dos líneas del `crontab -e` de root. La base
+de datos `blockips.db` se borró al retirarlo; si no existe, `database.py` la vuelve a crear
+vacía al arrancar. Su estructura está documentada en `schema.sql`. El resto de este documento
+describe el funcionamiento original.
 
 ---
 
