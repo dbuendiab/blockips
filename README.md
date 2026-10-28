@@ -1,5 +1,44 @@
 # Main.py y Blockips.py
 
+## Estado: retirado (2026-10-28), sustituido por fail2ban
+
+`blockips.py` llevaba sin funcionar desde el 2026-10-07: el cron se ejecuta con el directorio
+de trabajo en `/root`, así que `watcher.py` usaba `/root/watch.info` (ruta relativa). Ese
+fichero quedó vacío (probablemente con el disco lleno) y desde entonces cada ejecución fallaba
+con `ValueError: could not convert string to float: ''`. El error no llegaba a `blockips.log`
+(solo se veía la línea `=====` de arranque) sino al correo local de root (`/var/mail/root`).
+
+Se ha retirado en lugar de arreglarlo porque **fail2ban** hace lo mismo con ventajas: los
+bloqueos caducan solos, se aplican en el cortafuegos (sin recargar nginx) y no hace falta una
+base de datos que crece sin límite (`blockips.db` llegó a 338 MB).
+
+Las reglas de `logic.py` se han trasladado a fail2ban:
+
+| Regla de blockips | Equivalente en fail2ban |
+|---|---|
+| URLs maliciosas (`wp-admin`, `/.env`, `phpMyAdmin`...) → bloqueo | jail `nginx-blockips` (filtro propio `filter.d/nginx-blockips.conf`): a la primera, 1 semana |
+| Más de 50 errores 4xx en 7 días → bloqueo | jail `nginx-4xx` (filtro `filter.d/nginx-4xx.conf`): 50 en un día, 1 día |
+| Parche para no bloquear `31.4.*` y `77.211.*` | `ignoreip = 127.0.0.1/8 ::1 77.211.4.0/24 31.4.0.0/16` |
+
+Además se han activado `nginx-botsearch` y `nginx-limit-req` (filtros incluidos en fail2ban) y
+`nginx-badreq` (filtro propio para escáneres de protocolos: peticiones que no son HTTP). Todo
+está en `/etc/fail2ban/jail.d/nginx.conf`.
+
+Comandos útiles:
+
+```bash
+fail2ban-client status                      # lista de jails
+fail2ban-client status nginx-blockips       # contadores e IPs bloqueadas de una jail
+fail2ban-client set nginx-blockips unbanip 1.2.3.4   # desbloquear una IP
+grep -E "Found|Ban" /var/log/fail2ban.log | tail     # actividad reciente
+```
+
+Para reactivar blockips habría que usar una ruta absoluta en `watcher.py` (`RUTA_WATCHER`),
+tolerar un `watch.info` vacío y descomentar las dos líneas del `crontab -e` de root. El resto
+de este documento describe el funcionamiento original.
+
+---
+
 Son dos programas distintos pero que hacen cosas parecidas.
 
 **MAIN** es un programa interactivo que genera una base de datos SQLite en memoria con los logs de los últimos 7 días,
