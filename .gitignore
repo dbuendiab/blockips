@@ -5,3 +5,4 @@ __pycache__/
 watch.info
 blockips.code-workspace
 blockips.db-journal
+blockips.conf

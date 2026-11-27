@@ -32,7 +32,7 @@ import menu
 
 DIAS_FILTRO = 7
 RUTA_LOG_FILES = "/var/log/nginx/access.log*"
-RUTA_BLOCKIPS_CONF = "/etc/nginx/conf.d/blockips.conf"
+RUTA_BLOCKIPS_CONF = "/home/clouding/blockips/blockips.conf"  ## Ya no lo carga nginx (2026-11-27)
 
 class Setup:
     """ Esta clase descarga los ficheros de logs de DIAS_FILTRO días y los analiza,
