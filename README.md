@@ -64,10 +64,14 @@ Ficheros implicados:
 * **menu.yaml**: lista menú interactivo (consultas SQL predefinidas)
 * **main.log**: traza del programa
 
-Recupera datos de los ficheros **/var/log/nginx/access.log\*** (log de nginx del sistema) y **/etc/nginx/conf.d/blockips.conf**.
-Estos ficheros son de solo lectura, por lo tanto, en el caso del segundo, debe alimentarse mediante el otro programa **blockips.conf**
+Recupera datos de los ficheros **/var/log/nginx/access.log\*** (log de nginx del sistema) y de las IPs que **fail2ban**
+tiene bloqueadas en ese momento (`fail2ban-client get <jail> banip`, en todas las jails; hace falta ser root).
 
-Crea una base de datos SQLite en **memoria**, con las tablas *access* y *blocked* (basados en los dos ficheros citados)
+Crea una base de datos SQLite en **memoria**, con las tablas *access* (los logs) y *blocked* (las IPs de fail2ban, que se
+recargan en cada vuelta del menú). Si fail2ban no responde, avisa y deja *blocked* vacía.
+
+Hasta el 2026-11-27, *blocked* se llenaba con **/etc/nginx/conf.d/blockips.conf**, la lista fija que generaba blockips.py.
+nginx ya no carga ese fichero y main.py ya no lo usa.
 
 A partir de aquí, el programa sirve para hacer consultas SQL configuradas en **menu.yaml**
 

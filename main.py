@@ -24,6 +24,7 @@ import os.path
 import time
 import datetime
 import gzip
+import subprocess
 from typing import Dict, Iterable, List, Tuple
 import prettytable # type: ignore
 
@@ -32,18 +33,15 @@ import menu
 
 DIAS_FILTRO = 7
 RUTA_LOG_FILES = "/var/log/nginx/access.log*"
-RUTA_BLOCKIPS_CONF = "/home/clouding/blockips/blockips.conf"  ## Ya no lo carga nginx (2026-11-27)
 
 class Setup:
     """ Esta clase descarga los ficheros de logs de DIAS_FILTRO días y los analiza,
         convirtiéndolos en registros de una base de datos Sqlite3 creada en memoria.
         Actualmente falta, entre otras cosas:
 
-        * Guardar el fichero blockips.conf en la tabla blocked (ver notebook en portátil)
         * Añadir un mecanismo más ágil para las consultas (¿leerlas de un fichero de texto?)
         * Añadir facilidades de edición: historial de comandos, edición multilínea, guardado
           de consultas al fichero de texto
-        * Actualización del fichero blockips.conf a partir de la tabla blocked actual
         * TODO: Un preprocesador de consultas SQL para escribir menos (SELECT *- agent, refe ...)
 
         Atributos públicos
@@ -71,8 +69,7 @@ class Setup:
         self.__create_database()
         self.__set_patterns()
         self.__tratamiento_ficheros()
-        self.__set_pattern_blockips_conf()
-        self.__carga_blockips_conf()
+        self.__carga_blocked()
 
 ## ------------------------------------------------------------------
     def __create_database(self):
@@ -346,31 +343,41 @@ class Setup:
 
 ## ------------------------------------------------------------------
 ## ------------------------------------------------------------------
-    def __set_pattern_blockips_conf(self):
-        self.__pattern_blockips_conf = re.compile(r'\s+')
-
-## ------------------------------------------------------------------
-## ------------------------------------------------------------------
-    def __carga_blockips_conf(self):
-        """ Función para recuperar el contenido del fichero de IPs bloqueadas
-            /etc/nginx/conf.d/blockips.conf 
-            TODO: un mecanismo de lectura de la fecha de la última actualización
-            para impedir la recarga si no ha habido cambios en el fichero
-            TODO: lo mismo para los ficheros de log
+    def __fail2ban_banned_ips(self) -> List[str]:
+        """ Devuelve las IPs que fail2ban tiene bloqueadas ahora mismo, en
+            todas sus jails. Hace falta ser root (m3 corre como root).
+            Si fail2ban no responde, avisa y devuelve una lista vacía.
             """
-        logging.info("Recuperando fichero blockips.conf...")
-        with open(RUTA_BLOCKIPS_CONF, "r") as fp:
-            lineas = fp.readlines()
+        def __f2b(*args) -> str:
+            res = subprocess.run(["fail2ban-client", *args], capture_output=True,
+                                 text=True, timeout=10, check=True)
+            return res.stdout.strip()
 
-        blocked_ips = [
-            self.__pattern_blockips_conf.split(L)[1].replace(';','') 
-            for L in lineas 
-            if L.startswith('deny')
-        ]
-        
-        ## Es posible que alguna IP esté repetida, así que uso set() para eliminarla y luego vuelvo a la list() ----
-        blocked_ips = list(set(blocked_ips))
-        logging.info("Encontradas {} IPs en blockips.conf".format(len(blocked_ips)))
+        try:
+            ## "Jail list:	nginx-4xx, nginx-badreq, ..." ----
+            jails = re.search(r"Jail list:\s*(.*)", __f2b("status")).group(1)
+            jails = [j.strip() for j in jails.split(",") if j.strip()]
+            ips = set()
+            for jail in jails:
+                ips.update(ip for ip in __f2b("get", jail, "banip", ",").split(",") if ip)
+            return list(ips)
+        except Exception as e:
+            aviso = f"No se pudo leer la lista de fail2ban (tabla 'blocked' vacía): {e!r}"
+            print("AVISO: " + aviso)
+            logging.error(aviso)
+            return []
+
+## ------------------------------------------------------------------
+## ------------------------------------------------------------------
+    def __carga_blocked(self):
+        """ Rellena la tabla blocked con las IPs que fail2ban tiene bloqueadas
+            ahora mismo. Hasta el 2026-11-27 se leía de blockips.conf (la lista
+            fija del antiguo blockips.py, que nginx ya no carga).
+            Se llama al arrancar y en cada vuelta del menú.
+            """
+        logging.info("Recuperando IPs bloqueadas por fail2ban...")
+        blocked_ips = self.__fail2ban_banned_ips()
+        logging.info("Encontradas {} IPs bloqueadas por fail2ban".format(len(blocked_ips)))
         
         ## Vaciado de la tabla ----
         sql_delete = "DELETE FROM blocked"
@@ -434,7 +441,7 @@ class Setup:
         main_menu = menu.Menu()
 
         while True:
-            self.__carga_blockips_conf()
+            self.__carga_blocked()
             main_menu.recargar_yaml()
             main_menu.display()
             opcion = main_menu.entrada()
