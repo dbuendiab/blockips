@@ -60,11 +60,11 @@
       LIMIT 1000
 -
   clave: "6"
-  nombre: "URLs que el servidor aceptó (statuscode<>4xx)"
+  nombre: "URLs que el servidor sirvió (statuscode 2xx)"
   sql: |
       SELECT method, SUBSTR(url,1,95) AS url, COUNT(*) AS n, statuscode AS sc
       FROM access
-      WHERE sc NOT IN (404, 403, 400, 405, 499)
+      WHERE sc BETWEEN 200 AND 299
       AND ipaddress NOT IN (SELECT ipaddress FROM blocked)
       GROUP BY method, url, statuscode
       ORDER BY sc, method, url
